@@ -668,26 +668,43 @@ class FormController extends Controller
         ]);
     }
 
+    /**
+     * Delegate fee by registration category, in INR.
+     *
+     * International delegates are billed the INR equivalent of USD 30 /
+     * USD 60 (a fixed rupee figure agreed with the client, not a live FX
+     * conversion) since Razorpay is not configured for USD on this account.
+     *
+     * Matched by exact category string - not a keyword/substring match -
+     * so a category this table doesn't recognise never silently falls
+     * into the wrong price tier.
+     */
+    private const DRF_DELEGATE_FEES = [
+        'Faculty & Professionals (India & SAARC Countries)' => ['early' => 1500.0, 'late' => 3000.0],
+        'Students (India & SAARC Countries)' => ['early' => 750.0, 'late' => 1500.0],
+        'International Delegates' => ['early' => 2700.0, 'late' => 5400.0],
+    ];
+
     protected function calculateDrfAmount(Drf $drf, float $discountPercentage = 0): float
     {
         $delegateType = trim((string) $drf->you_are_register_as);
-        $now = now();
-        $cutoff = now()->setDate(2026, 01, 01)->endOfDay();
-        $isEarlyBird = $now->lessThanOrEqualTo($cutoff);
+        $cutoff = now()->setDate(2026, 12, 31)->endOfDay();
+        $isEarlyBird = now()->lessThanOrEqualTo($cutoff);
 
-        $delegateTypeLower = strtolower($delegateType);
+        $tier = self::DRF_DELEGATE_FEES[$delegateType] ?? null;
 
-        $baseAmount = 0.0;
-
-        if (str_contains($delegateTypeLower, 'overseas')) {
-            $baseAmount = 5000.0;
-        } elseif (str_contains($delegateTypeLower, 'research') || str_contains($delegateTypeLower, 'student')) {
-            $baseAmount = $isEarlyBird ? 1200.0 : 2000.0;
-        } elseif (str_contains($delegateTypeLower, 'other')) {
-            $baseAmount = $isEarlyBird ? 2500.0 : 3500.0;
-        } else {
-            $baseAmount = $isEarlyBird ? 2500.0 : 3500.0;
+        if ($tier === null) {
+            // Unrecognised category - most likely a record from before this
+            // fee table was introduced. Charge the highest current tier
+            // rather than guess low, and log it so it can be reviewed.
+            Log::warning('DRF: unrecognised delegate category, using fallback fee', [
+                'drf_id' => $drf->id,
+                'you_are_register_as' => $delegateType,
+            ]);
+            $tier = ['early' => 1500.0, 'late' => 3000.0];
         }
+
+        $baseAmount = $isEarlyBird ? $tier['early'] : $tier['late'];
 
         // Apply discount if applicable
         if ($discountPercentage > 0) {
