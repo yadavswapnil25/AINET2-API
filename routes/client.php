@@ -6,6 +6,7 @@ use App\Http\Controllers\Client\FormController;
 use App\Http\Controllers\Client\LoginController;
 use App\Http\Controllers\Client\PaymentController;
 use App\Http\Controllers\Client\AdminController;
+use App\Http\Controllers\Client\BlogController;
 use App\Http\Controllers\Client\BulkUpdateController;
 use App\Http\Middleware\EnsureAdmin;
 
@@ -44,6 +45,8 @@ Route::get('/sponsors', [AdminController::class, 'getWebsiteSponsors']);
 Route::get('/galleries', [AdminController::class, 'getWebsiteGalleries']);
 Route::get('/news', [AdminController::class, 'getWebsiteNews']);
 Route::get('/highlights', [AdminController::class, 'getWebsiteHighlights']);
+Route::get('/blogs', [BlogController::class, 'websiteIndex']);
+Route::get('/blogs/{slug}', [BlogController::class, 'websiteShow']);
 Route::post('/newsletter/subscribe', [AdminController::class, 'subscribeNewsletter']);
 Route::post('/feedback', [AdminController::class, 'submitFeedback']);
 
@@ -92,68 +95,69 @@ Route::prefix('admin')->group(function () {
         Route::get('/admin-users', [AdminController::class, 'getAdminUsers']);
         Route::get('/admin-users/list', [AdminController::class, 'getAdminUsersList']);
         
-        // Blog CRUD operations
-        Route::get('/blogs', [AdminController::class, 'getBlogList']);
-        Route::get('/blogs/stats', [AdminController::class, 'getBlogStats']);
-        Route::post('/blogs', [AdminController::class, 'createBlog']);
-        Route::get('/blogs/{id}', [AdminController::class, 'getBlog']);
-        Route::put('/blogs/{id}', [AdminController::class, 'updateBlog']);
-        Route::delete('/blogs/{id}', [AdminController::class, 'deleteBlog']);
-        Route::delete('/blogs/bulk', [AdminController::class, 'bulkDeleteBlog']);
+        // AINET Adda posts (updates are sent as POST with _method=PUT, see the portal's blogAPI)
+        Route::get('/blogs', [BlogController::class, 'index']);
+        Route::post('/blogs', [BlogController::class, 'store']);
+        Route::post('/blogs/import', [BlogController::class, 'import']);
+        Route::post('/blogs/upload-image', [BlogController::class, 'uploadImage']);
+        Route::delete('/blogs/bulk', [BlogController::class, 'bulkDestroy']);
+        Route::get('/blogs/{id}', [BlogController::class, 'show'])->whereNumber('id');
+        Route::put('/blogs/{id}', [BlogController::class, 'update'])->whereNumber('id');
+        Route::delete('/blogs/{id}', [BlogController::class, 'destroy'])->whereNumber('id');
 
         // Banner CRUD operations
         Route::get('/banners', [AdminController::class, 'getBannerList']);
         Route::post('/banners', [AdminController::class, 'createBanner']);
         Route::get('/banners/{id}', [AdminController::class, 'getBanner']);
         Route::put('/banners/{id}', [AdminController::class, 'updateBanner']);
-        Route::delete('/banners/{id}', [AdminController::class, 'deleteBanner']);
         Route::delete('/banners/bulk', [AdminController::class, 'bulkDeleteBanner']);
+        Route::delete('/banners/{id}', [AdminController::class, 'deleteBanner']);
 
         // Event CRUD operations
         Route::get('/events', [AdminController::class, 'getEventList']);
         Route::post('/events', [AdminController::class, 'createEvent']);
         Route::get('/events/{id}', [AdminController::class, 'getEvent']);
         Route::put('/events/{id}', [AdminController::class, 'updateEvent']);
-        Route::delete('/events/{id}', [AdminController::class, 'deleteEvent']);
         Route::delete('/events/bulk', [AdminController::class, 'bulkDeleteEvent']);
+        Route::delete('/events/{id}', [AdminController::class, 'deleteEvent']);
 
         // Partner CRUD operations
         Route::get('/partners', [AdminController::class, 'getPartnerList']);
         Route::post('/partners', [AdminController::class, 'createPartner']);
         Route::get('/partners/{id}', [AdminController::class, 'getPartner']);
         Route::put('/partners/{id}', [AdminController::class, 'updatePartner']);
-        Route::delete('/partners/{id}', [AdminController::class, 'deletePartner']);
         Route::delete('/partners/bulk', [AdminController::class, 'bulkDeletePartner']);
+        Route::delete('/partners/{id}', [AdminController::class, 'deletePartner']);
 
         // Sponsor CRUD operations
         Route::get('/sponsors', [AdminController::class, 'getSponsorList']);
         Route::post('/sponsors', [AdminController::class, 'createSponsor']);
         Route::get('/sponsors/{id}', [AdminController::class, 'getSponsor']);
         Route::put('/sponsors/{id}', [AdminController::class, 'updateSponsor']);
-        Route::delete('/sponsors/{id}', [AdminController::class, 'deleteSponsor']);
         Route::delete('/sponsors/bulk', [AdminController::class, 'bulkDeleteSponsor']);
+        Route::delete('/sponsors/{id}', [AdminController::class, 'deleteSponsor']);
 
         // Gallery CRUD operations
         Route::get('/galleries', [AdminController::class, 'getGalleryList']);
         Route::post('/galleries', [AdminController::class, 'createGallery']);
         Route::get('/galleries/{id}', [AdminController::class, 'getGallery']);
         Route::put('/galleries/{id}', [AdminController::class, 'updateGallery']);
-        Route::delete('/galleries/{id}', [AdminController::class, 'deleteGallery']);
         Route::delete('/galleries/bulk', [AdminController::class, 'bulkDeleteGallery']);
+        Route::delete('/galleries/{id}', [AdminController::class, 'deleteGallery']);
 
         // Newsletter CRUD operations
         Route::get('/newsletters', [AdminController::class, 'getNewsletterList']);
         Route::get('/newsletters/{id}', [AdminController::class, 'getNewsletterSubscription']);
-        Route::delete('/newsletters/{id}', [AdminController::class, 'deleteNewsletter']);
         Route::delete('/newsletters/bulk', [AdminController::class, 'bulkDeleteNewsletter']);
+        Route::delete('/newsletters/{id}', [AdminController::class, 'deleteNewsletter']);
 
         // News CRUD operations (AINET In News)
         Route::get('/news', [AdminController::class, 'getNewsList']);
         Route::post('/news', [AdminController::class, 'createNews']);
         Route::get('/news/{id}', [AdminController::class, 'getNews']);
         Route::put('/news/{id}', [AdminController::class, 'updateNews']);
-        Route::delete('/news/{id}', [AdminController::class, 'deleteNews']);
         Route::delete('/news/bulk', [AdminController::class, 'bulkDeleteNews']);
+        Route::delete('/news/{id}', [AdminController::class, 'deleteNews']);
         
         // Membership CRUD operations
         Route::get('/memberships', [AdminController::class, 'getMembershipList']);

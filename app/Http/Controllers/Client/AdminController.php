@@ -7,7 +7,6 @@ use App\Traits\Response;
 use App\Models\Drf;
 use App\Models\Ppf;
 use App\Models\User;
-use App\Models\Blog;
 use App\Models\Banner;
 use App\Models\Event;
 use App\Models\Partner;
@@ -17,6 +16,7 @@ use App\Models\Gallery;
 use App\Models\Newsletter;
 use App\Models\News;
 use App\Models\Highlight;
+use App\Services\SpreadsheetExport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -524,7 +524,7 @@ class AdminController extends Controller
     }
 
     /**
-     * Export DRF records as CSV
+     * Export DRF records as an Excel (.xlsx) file
      */
     public function exportDrf(Request $request)
     {
@@ -595,37 +595,29 @@ class AdminController extends Controller
                 }
             }
 
-            $query->orderBy($sortBy, $sortOrder);
+            $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
 
-            $filename = 'drf_export_' . now()->format('Ymd_His') . '.csv';
-
-            $headers = [
-                'Content-Type' => 'text/csv',
-                'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-                'Cache-Control' => 'no-store, no-cache',
-            ];
-
-            $columns = [
-                'id', 'member', 'pre_title', 'name', 'gender', 'age', 'institution', 'address', 'city', 'pincode',
-                'state', 'country_code', 'phone_no', 'email', 'areas', 'experience', 'conference', 'you_are_register_as', 'created_at'
-            ];
-
-            $callback = function () use ($query, $columns) {
-                $handle = fopen('php://output', 'w');
-                fputcsv($handle, $columns);
-                $query->chunk(1000, function ($rows) use ($handle, $columns) {
-                    foreach ($rows as $row) {
-                        $data = [];
-                        foreach ($columns as $col) {
-                            $data[] = $row->{$col};
-                        }
-                        fputcsv($handle, $data);
-                    }
-                });
-                fclose($handle);
-            };
-
-            return response()->stream($callback, 200, $headers);
+            return SpreadsheetExport::download($query, [
+                'id' => 'ID',
+                'member' => 'AINET member',
+                'pre_title' => 'Title',
+                'name' => 'Name',
+                'gender' => 'Gender',
+                'age' => 'Age',
+                'institution' => 'Institution',
+                'address' => 'Address',
+                'city' => 'City',
+                'pincode' => 'PIN code',
+                'state' => 'State',
+                'country_code' => 'Country code',
+                'phone_no' => 'Phone',
+                'email' => 'Email',
+                'areas' => 'Area of work',
+                'experience' => 'Teaching experience',
+                'conference' => 'Presenting',
+                'you_are_register_as' => 'Registered as',
+                'created_at' => 'Submitted on',
+            ], 'drf_export_' . now()->format('Ymd_His') . '.xlsx', 'DRF registrations', ['created_at'], ['address' => 40]);
 
         } catch (\Throwable $e) {
             return $this->error('Failed to export DRF records', 500, [
@@ -932,7 +924,7 @@ class AdminController extends Controller
     }
 
     /**
-     * Export PPF records as CSV
+     * Export PPF records as an Excel (.xlsx) file
      */
     public function exportPpf(Request $request)
     {
@@ -966,43 +958,41 @@ class AdminController extends Controller
                 $query->where('created_at', '<=', $endDate . ' 23:59:59');
             }
 
-            $query->orderBy($sortBy, $sortOrder);
+            $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
 
-            $filename = 'ppf_export_' . now()->format('Ymd_His') . '.csv';
-
-            $headers = [
-                'Content-Type' => 'text/csv',
-                'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-                'Cache-Control' => 'no-store, no-cache',
+            $columns = ['id' => 'ID'];
+            $people = ['main' => 'Presenter', 'co1' => 'Co-presenter 1', 'co2' => 'Co-presenter 2', 'co3' => 'Co-presenter 3'];
+            foreach ($people as $prefix => $who) {
+                $columns += [
+                    "{$prefix}_title" => "{$who} title",
+                    "{$prefix}_name" => "{$who} name",
+                    "{$prefix}_work" => "{$who} place of work",
+                    "{$prefix}_country_code" => "{$who} country code",
+                    "{$prefix}_phone" => "{$who} phone",
+                    "{$prefix}_email" => "{$who} email",
+                ];
+            }
+            $columns += [
+                'sub_theme' => 'Sub-theme',
+                'sub_theme_other' => 'Sub-theme (other)',
+                'pr_nature' => 'Presentation type',
+                'pr_title' => 'Presentation title',
+                'pr_abstract' => 'Abstract',
+                'pr1_bio' => 'Presenter bio',
+                'pr2_bio' => 'Co-presenter 1 bio',
+                'pr3_bio' => 'Co-presenter 2 bio',
+                'pr4_bio' => 'Co-presenter 3 bio',
+                'created_at' => 'Submitted on',
             ];
 
-            $columns = [
-                'id',
-                'main_title', 'main_name', 'main_work', 'main_country_code', 'main_phone', 'main_email',
-                'co1_title', 'co1_name', 'co1_work', 'co1_country_code', 'co1_phone', 'co1_email',
-                'co2_title', 'co2_name', 'co2_work', 'co2_country_code', 'co2_phone', 'co2_email',
-                'co3_title', 'co3_name', 'co3_work', 'co3_country_code', 'co3_phone', 'co3_email',
-                'sub_theme', 'sub_theme_other', 'pr_nature', 'pr_title', 'pr_abstract',
-                'pr1_bio', 'pr2_bio', 'pr3_bio', 'pr4_bio',
-                'created_at'
-            ];
-
-            $callback = function () use ($query, $columns) {
-                $handle = fopen('php://output', 'w');
-                fputcsv($handle, $columns);
-                $query->chunk(1000, function ($rows) use ($handle, $columns) {
-                    foreach ($rows as $row) {
-                        $data = [];
-                        foreach ($columns as $col) {
-                            $data[] = $row->{$col};
-                        }
-                        fputcsv($handle, $data);
-                    }
-                });
-                fclose($handle);
-            };
-
-            return response()->stream($callback, 200, $headers);
+            return SpreadsheetExport::download(
+                $query,
+                $columns,
+                'ppf_export_' . now()->format('Ymd_His') . '.xlsx',
+                'PPF proposals',
+                ['created_at'],
+                ['pr_title' => 45, 'pr_abstract' => 60, 'pr1_bio' => 45, 'pr2_bio' => 45, 'pr3_bio' => 45, 'pr4_bio' => 45]
+            );
 
         } catch (\Throwable $e) {
             return $this->error('Failed to export PPF records', 500, [
@@ -1525,333 +1515,6 @@ class AdminController extends Controller
 
         } catch (\Throwable $e) {
             return $this->error('Failed to retrieve user statistics', 500, [
-                'exception' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => basename($e->getFile())
-            ]);
-        }
-    }
-
-    /**
-     * Get all blogs with pagination
-     */
-    public function getBlogList(Request $request)
-    {
-        try {
-            $perPage = $request->get('per_page', 15);
-            $search = $request->get('search');
-            $status = $request->get('status');
-            $category = $request->get('category');
-            $sortBy = $request->get('sort_by', 'created_at');
-            $sortOrder = $request->get('sort_order', 'desc');
-
-            $query = Blog::with('author');
-
-            // Search functionality
-            if ($search) {
-                $query->search($search);
-            }
-
-            // Filter by status
-            if ($status) {
-                $query->where('status', $status);
-            }
-
-            // Filter by category
-            if ($category) {
-                $query->byCategory($category);
-            }
-
-            // Sorting
-            $query->orderBy($sortBy, $sortOrder);
-
-            $blogs = $query->paginate($perPage);
-
-            return $this->success('Blogs retrieved successfully', 200, [
-                'blogs' => $blogs->items(),
-                'pagination' => [
-                    'current_page' => $blogs->currentPage(),
-                    'last_page' => $blogs->lastPage(),
-                    'per_page' => $blogs->perPage(),
-                    'total' => $blogs->total(),
-                    'from' => $blogs->firstItem(),
-                    'to' => $blogs->lastItem(),
-                ]
-            ]);
-
-        } catch (\Throwable $e) {
-            return $this->error('Failed to retrieve blogs', 500, [
-                'exception' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => basename($e->getFile())
-            ]);
-        }
-    }
-
-    /**
-     * Get single blog
-     */
-    public function getBlog(Request $request, $id)
-    {
-        try {
-            $blog = Blog::with('author')->find($id);
-
-            if (!$blog) {
-                return $this->error('Blog not found', 404, [
-                    'message' => 'No blog found with the given ID'
-                ]);
-            }
-
-            // Increment view count if blog is published
-            if ($blog->status === 'published') {
-                $blog->increment('views_count');
-            }
-
-            return $this->success('Blog retrieved successfully', 200, [
-                'blog' => $blog
-            ]);
-
-        } catch (\Throwable $e) {
-            return $this->error('Failed to retrieve blog', 500, [
-                'exception' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => basename($e->getFile())
-            ]);
-        }
-    }
-
-    /**
-     * Create new blog
-     */
-    public function createBlog(Request $request)
-    {
-        try {
-            $validator = Validator::make($request->all(), [
-                'title' => 'required|string|max:255',
-                'content' => 'required|string',
-                'excerpt' => 'nullable|string|max:500',
-                'featured_image' => 'nullable|string',
-                'status' => 'required|in:draft,published,scheduled',
-                'author_id' => 'required|exists:users,id',
-                'published_at' => 'nullable|date',
-                'meta_title' => 'nullable|string|max:255',
-                'meta_description' => 'nullable|string|max:500',
-                'tags' => 'nullable|array',
-                'tags.*' => 'string',
-                'category' => 'nullable|string|max:100',
-                'is_featured' => 'nullable|boolean',
-                'sort_order' => 'nullable|integer|min:0',
-            ]);
-
-            if ($validator->fails()) {
-                return $this->error('Validation failed', 422, $validator->errors());
-            }
-
-            $blogData = $request->all();
-            
-            // Generate slug from title
-            $blogData['slug'] = Str::slug($request->title);
-            
-            // Ensure unique slug
-            $originalSlug = $blogData['slug'];
-            $counter = 1;
-            while (Blog::where('slug', $blogData['slug'])->exists()) {
-                $blogData['slug'] = $originalSlug . '-' . $counter;
-                $counter++;
-            }
-
-            // Set published_at if status is published and no date provided
-            if ($request->status === 'published' && !$request->published_at) {
-                $blogData['published_at'] = now();
-            }
-
-            $blog = Blog::create($blogData);
-
-            return $this->success('Blog created successfully', 201, [
-                'blog' => $blog->load('author')
-            ]);
-
-        } catch (\Throwable $e) {
-            return $this->error('Failed to create blog', 500, [
-                'exception' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => basename($e->getFile())
-            ]);
-        }
-    }
-
-    /**
-     * Update blog
-     */
-    public function updateBlog(Request $request, $id)
-    {
-        try {
-            $validator = Validator::make($request->all(), [
-                'title' => 'sometimes|string|max:255',
-                'content' => 'sometimes|string',
-                'excerpt' => 'nullable|string|max:500',
-                'featured_image' => 'nullable|string',
-                'status' => 'sometimes|in:draft,published,scheduled',
-                'author_id' => 'sometimes|exists:users,id',
-                'published_at' => 'nullable|date',
-                'meta_title' => 'nullable|string|max:255',
-                'meta_description' => 'nullable|string|max:500',
-                'tags' => 'nullable|array',
-                'tags.*' => 'string',
-                'category' => 'nullable|string|max:100',
-                'is_featured' => 'nullable|boolean',
-                'sort_order' => 'nullable|integer|min:0',
-            ]);
-
-            if ($validator->fails()) {
-                return $this->error('Validation failed', 422, $validator->errors());
-            }
-
-            $blog = Blog::find($id);
-
-            if (!$blog) {
-                return $this->error('Blog not found', 404, [
-                    'message' => 'No blog found with the given ID'
-                ]);
-            }
-
-            $blogData = $request->all();
-
-            // Generate new slug if title is being updated
-            if ($request->has('title') && $request->title !== $blog->title) {
-                $blogData['slug'] = Str::slug($request->title);
-                
-                // Ensure unique slug
-                $originalSlug = $blogData['slug'];
-                $counter = 1;
-                while (Blog::where('slug', $blogData['slug'])->where('id', '!=', $id)->exists()) {
-                    $blogData['slug'] = $originalSlug . '-' . $counter;
-                    $counter++;
-                }
-            }
-
-            // Set published_at if status is being changed to published
-            if ($request->has('status') && $request->status === 'published' && $blog->status !== 'published') {
-                if (!$request->published_at) {
-                    $blogData['published_at'] = now();
-                }
-            }
-
-            $blog->update($blogData);
-
-            return $this->success('Blog updated successfully', 200, [
-                'blog' => $blog->fresh()->load('author')
-            ]);
-
-        } catch (\Throwable $e) {
-            return $this->error('Failed to update blog', 500, [
-                'exception' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => basename($e->getFile())
-            ]);
-        }
-    }
-
-    /**
-     * Delete blog
-     */
-    public function deleteBlog(Request $request, $id)
-    {
-        try {
-            $blog = Blog::find($id);
-
-            if (!$blog) {
-                return $this->error('Blog not found', 404, [
-                    'message' => 'No blog found with the given ID'
-                ]);
-            }
-
-            $blog->delete();
-
-            return $this->success('Blog deleted successfully', 200, [
-                'message' => 'Blog has been permanently deleted'
-            ]);
-
-        } catch (\Throwable $e) {
-            return $this->error('Failed to delete blog', 500, [
-                'exception' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => basename($e->getFile())
-            ]);
-        }
-    }
-
-    /**
-     * Bulk delete blogs
-     */
-    public function bulkDeleteBlog(Request $request)
-    {
-        try {
-            $validator = Validator::make($request->all(), [
-                'ids' => 'required|array|min:1',
-                'ids.*' => 'integer|exists:blogs,id'
-            ]);
-
-            if ($validator->fails()) {
-                return $this->error('Validation failed', 422, $validator->errors());
-            }
-
-            $deletedCount = Blog::whereIn('id', $request->ids)->delete();
-
-            return $this->success('Blogs deleted successfully', 200, [
-                'deleted_count' => $deletedCount,
-                'message' => "{$deletedCount} blogs have been permanently deleted"
-            ]);
-
-        } catch (\Throwable $e) {
-            return $this->error('Failed to delete blogs', 500, [
-                'exception' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => basename($e->getFile())
-            ]);
-        }
-    }
-
-    /**
-     * Get blog statistics
-     */
-    public function getBlogStats(Request $request)
-    {
-        try {
-            $stats = [
-                'total_blogs' => Blog::count(),
-                'published_blogs' => Blog::published()->count(),
-                'draft_blogs' => Blog::where('status', 'draft')->count(),
-                'scheduled_blogs' => Blog::where('status', 'scheduled')->count(),
-                'featured_blogs' => Blog::featured()->count(),
-                'total_views' => Blog::sum('views_count'),
-                'blogs_by_month' => Blog::selectRaw('DATE_FORMAT(created_at, "%Y-%m") as month, COUNT(*) as count')
-                    ->groupBy('month')
-                    ->orderBy('month')
-                    ->get(),
-                'blogs_by_category' => Blog::selectRaw('category, COUNT(*) as count')
-                    ->whereNotNull('category')
-                    ->groupBy('category')
-                    ->orderBy('count', 'desc')
-                    ->get(),
-                'blogs_by_author' => Blog::selectRaw('author_id, COUNT(*) as count')
-                    ->with('author:id,name')
-                    ->groupBy('author_id')
-                    ->orderBy('count', 'desc')
-                    ->limit(10)
-                    ->get(),
-                'most_viewed_blogs' => Blog::published()
-                    ->orderBy('views_count', 'desc')
-                    ->limit(10)
-                    ->get(['id', 'title', 'views_count', 'slug']),
-            ];
-
-            return $this->success('Blog statistics retrieved successfully', 200, [
-                'stats' => $stats
-            ]);
-
-        } catch (\Throwable $e) {
-            return $this->error('Failed to retrieve blog statistics', 500, [
                 'exception' => $e->getMessage(),
                 'line' => $e->getLine(),
                 'file' => basename($e->getFile())

@@ -10,7 +10,8 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    // Lets the portal read the file name of exports (e.g. drf_export_....xlsx).
+    'exposed_headers' => ['Content-Disposition'],
 
     'max_age' => 0,
 
