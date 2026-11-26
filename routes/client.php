@@ -7,6 +7,7 @@ use App\Http\Controllers\Client\LoginController;
 use App\Http\Controllers\Client\PaymentController;
 use App\Http\Controllers\Client\AdminController;
 use App\Http\Controllers\Client\BulkUpdateController;
+use App\Http\Middleware\EnsureAdmin;
 
 Route::get('/test', function () {
     return response()->json([
@@ -50,7 +51,7 @@ Route::post('/feedback', [AdminController::class, 'submitFeedback']);
 Route::prefix('admin')->group(function () {
     Route::post('/login', [AdminController::class, 'login']);
     
-    Route::middleware('auth:api')->group(function () {
+    Route::middleware(['auth:api', EnsureAdmin::class])->group(function () {
         Route::post('/logout', [AdminController::class, 'logout']);
         Route::get('/profile', [AdminController::class, 'profile']);
         Route::post('/refresh-token', [AdminController::class, 'refreshToken']);

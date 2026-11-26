@@ -118,6 +118,14 @@ class LoginController extends Controller
 
     public function updateProfile(Request $request, $id): JsonResponse
     {
+        // Members may only edit their own profile; admins may edit anyone's.
+        $authUser = $request->user();
+        if ((int) $authUser->id !== (int) $id && (int) $authUser->role_id !== 1) {
+            return $this->error('Unauthorized', 403, [
+                'message' => 'You can only update your own profile'
+            ]);
+        }
+
         $user = User::findOrFail($id);
 
         // Use $request->all() for validation to support form-data
