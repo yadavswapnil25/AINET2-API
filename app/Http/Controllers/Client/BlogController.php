@@ -8,6 +8,7 @@ use App\Services\Adda\HtmlSanitizer;
 use App\Services\Adda\WordPressImporter;
 use App\Traits\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
+use Throwable;
 
 /**
  * AINET Adda: the posts admins manage in the portal and the website lists.
@@ -81,7 +83,11 @@ class BlogController extends Controller
             return $this->error('Validation failed', 422, $validator->errors()->toArray());
         }
 
-        $data = $this->fillFromRequest(new Blog(), $request);
+        try {
+            $data = $this->fillFromRequest(new Blog(), $request);
+        } catch (RuntimeException $e) {
+            return $this->error($e->getMessage(), 500, ['featured_image' => [$e->getMessage()]]);
+        }
         $blog = Blog::create($data);
 
         return $this->success('Post created successfully', 201, ['blog' => $this->adminDetail($blog)]);
@@ -100,7 +106,12 @@ class BlogController extends Controller
         }
 
         $oldImage = $blog->featured_image;
-        $blog->update($this->fillFromRequest($blog, $request));
+        try {
+            $data = $this->fillFromRequest($blog, $request);
+        } catch (RuntimeException $e) {
+            return $this->error($e->getMessage(), 500, ['featured_image' => [$e->getMessage()]]);
+        }
+        $blog->update($data);
 
         if ($oldImage && $oldImage !== $blog->featured_image) {
             $this->deleteImageIfUnused($oldImage);
@@ -148,12 +159,16 @@ class BlogController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'image' => 'required|image|mimes:jpg,jpeg,png,webp,gif|max:5120',
-        ]);
+        ], $this->pictureMessages('image'));
         if ($validator->fails()) {
             return $this->error('Validation failed', 422, $validator->errors()->toArray());
         }
 
-        $path = $request->file('image')->store('blogs/content', 'public');
+        try {
+            $path = $this->storePicture($request->file('image'), 'blogs/content');
+        } catch (RuntimeException $e) {
+            return $this->error($e->getMessage(), 500, ['image' => [$e->getMessage()]]);
+        }
 
         return $this->success('Image uploaded', 201, ['url' => url('storage/' . $path)]);
     }
@@ -299,7 +314,7 @@ class BlogController extends Controller
             'sort_order' => 'nullable|integer|min:0',
             'featured_image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:5120',
             'remove_featured_image' => 'nullable|boolean',
-        ]);
+        ], $this->pictureMessages('featured_image'));
 
         $validator->after(function ($validator) use ($request, $blog) {
             $status = $request->input('status', $blog?->status);
@@ -370,12 +385,86 @@ class BlogController extends Controller
         }
 
         if ($request->hasFile('featured_image')) {
-            $data['featured_image'] = $request->file('featured_image')->store('blogs/featured', 'public');
+            $data['featured_image'] = $this->storePicture($request->file('featured_image'), 'blogs/featured');
         } elseif ($request->boolean('remove_featured_image')) {
             $data['featured_image'] = null;
         }
 
         return $data;
+    }
+
+    /**
+     * Save an uploaded picture on the public disk. The disk is set not to throw,
+     * so without this check a folder the web server cannot write to (e.g. one
+     * created by running artisan as root) would fail silently.
+     */
+    private function storePicture(UploadedFile $file, string $folder): string
+    {
+        try {
+            $path = $file->store($folder, 'public');
+        } catch (Throwable $e) {
+            // e.g. "Unable to create a directory" when the folder belongs to root
+            report($e);
+            $path = false;
+        }
+
+        if (! $path) {
+            throw new RuntimeException("The picture could not be saved on the server: the web server cannot write to storage/app/public/{$folder}. Check that folder's owner and permissions.");
+        }
+
+        return $path;
+    }
+
+    /**
+     * Messages for picture fields that say what is wrong, including this
+     * server's upload limit (PHP refuses bigger files before Laravel sees them).
+     */
+    private function pictureMessages(string $field): array
+    {
+        $limit = $this->serverUploadLimit();
+
+        return [
+            "{$field}.uploaded" => "The picture could not be uploaded: this server accepts files up to {$limit}. Choose a smaller picture.",
+            "{$field}.image" => 'The file must be a picture (JPG, PNG, WebP or GIF).',
+            "{$field}.mimes" => 'The picture must be a JPG, PNG, WebP or GIF file.',
+            "{$field}.max" => 'The picture must be 5 MB or smaller.',
+        ];
+    }
+
+    /**
+     * The smaller of PHP's upload_max_filesize and post_max_size, e.g. "2 MB".
+     */
+    private function serverUploadLimit(): string
+    {
+        $limits = array_filter([
+            $this->iniBytes(ini_get('upload_max_filesize')),
+            $this->iniBytes(ini_get('post_max_size')),
+        ]);
+        $bytes = $limits ? min($limits) : 0;
+        if ($bytes === 0) {
+            return 'the size set in php.ini';
+        }
+
+        return $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : round($bytes / 1024) . ' KB';
+    }
+
+    /**
+     * php.ini shorthand ("2M", "512K", "1G") in bytes; 0 for unset or unlimited.
+     */
+    private function iniBytes(string|false $value): int
+    {
+        $value = trim((string) $value);
+        if ($value === '' || ! is_numeric(rtrim($value, 'kKmMgG'))) {
+            return 0;
+        }
+        $number = (float) $value;
+
+        return (int) match (strtolower(substr($value, -1))) {
+            'g' => $number * 1024 ** 3,
+            'm' => $number * 1024 ** 2,
+            'k' => $number * 1024,
+            default => $number,
+        };
     }
 
     /**
