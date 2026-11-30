@@ -934,28 +934,36 @@ class AdminController extends Controller
             $sortOrder = $request->get('sort_order', 'desc');
             $startDate = $request->get('start_date');
             $endDate = $request->get('end_date');
+            $selectedIds = $request->get('selected_ids'); // Ticked records; when given, only these are exported
 
             $query = Ppf::query();
 
-            if ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('main_name', 'LIKE', "%{$search}%")
-                      ->orWhere('main_email', 'LIKE', "%{$search}%")
-                      ->orWhere('main_work', 'LIKE', "%{$search}%")
-                      ->orWhere('pr_title', 'LIKE', "%{$search}%")
-                      ->orWhere('sub_theme', 'LIKE', "%{$search}%");
-                });
-            }
+            $ids = is_array($selectedIds) ? array_values(array_filter(array_map('intval', $selectedIds))) : [];
 
-            if ($startDate && $endDate) {
-                $query->whereBetween('created_at', [
-                    $startDate . ' 00:00:00',
-                    $endDate . ' 23:59:59'
-                ]);
-            } elseif ($startDate) {
-                $query->where('created_at', '>=', $startDate . ' 00:00:00');
-            } elseif ($endDate) {
-                $query->where('created_at', '<=', $endDate . ' 23:59:59');
+            if ($ids) {
+                // Export exactly the ticked records (other filters are ignored, as for DRF)
+                $query->whereIn('id', $ids);
+            } else {
+                if ($search) {
+                    $query->where(function ($q) use ($search) {
+                        $q->where('main_name', 'LIKE', "%{$search}%")
+                          ->orWhere('main_email', 'LIKE', "%{$search}%")
+                          ->orWhere('main_work', 'LIKE', "%{$search}%")
+                          ->orWhere('pr_title', 'LIKE', "%{$search}%")
+                          ->orWhere('sub_theme', 'LIKE', "%{$search}%");
+                    });
+                }
+
+                if ($startDate && $endDate) {
+                    $query->whereBetween('created_at', [
+                        $startDate . ' 00:00:00',
+                        $endDate . ' 23:59:59'
+                    ]);
+                } elseif ($startDate) {
+                    $query->where('created_at', '>=', $startDate . ' 00:00:00');
+                } elseif ($endDate) {
+                    $query->where('created_at', '<=', $endDate . ' 23:59:59');
+                }
             }
 
             $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
