@@ -21,17 +21,23 @@ Route::get('/test', function () {
 Route::get('/membership/pricing', [MembershipController::class, 'showPricing']);
 
 Route::post('/membership-signup', [MembershipController::class, 'signup']);
-Route::prefix('payments')->group(function () {
-    Route::post('/order', [PaymentController::class, 'createOrder']);
+
+// Payments. Amounts are always worked out on the server from the plan or the
+// DRF record - never taken from the request - and each visitor (IP) is limited
+// to 20 requests a minute, so bots cannot use them for card testing.
+// (The old open POST /payments/order, which charged whatever amount was sent,
+// was removed after card-testing attempts at Rs 211 in December 2026.)
+Route::middleware('throttle:20,1')->group(function () {
+    Route::post('/membership-signup/order', [MembershipController::class, 'signupOrder']);
+    Route::post('/membership-signup/confirm', [MembershipController::class, 'confirmPayment']);
+    Route::post('/ainet2020drf/payment/order', [FormController::class, 'createDrfOrder']);
+    Route::post('/ainet2020drf/payment/confirm', [FormController::class, 'confirmDrfPayment']);
 });
-Route::post('/membership-signup/order', [MembershipController::class, 'signupOrder']);
-Route::post('/membership-signup/confirm', [MembershipController::class, 'confirmPayment']);
+
 Route::get('eventValidationHandle', [PaymentController::class, 'eventValidationHandle']);
 Route::post('/ainet2025ppf', [FormController::class, 'storePpfs']);
 Route::post('/ainet2020drf',[FormController::class, 'storeDrfs']);
 Route::get('/ainet2020drf/check',[FormController::class, 'getDrfByEmail']);
-Route::post('/ainet2020drf/payment/order',[FormController::class, 'createDrfOrder']);
-Route::post('/ainet2020drf/payment/confirm',[FormController::class, 'confirmDrfPayment']);
 Route::post('/check-user', [FormController::class, 'checkUserExists']);
 Route::post('/validate-membership-discount', [FormController::class, 'validateMembershipForDiscount']);
 
