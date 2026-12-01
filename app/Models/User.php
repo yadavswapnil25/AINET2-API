@@ -50,6 +50,7 @@ class User extends Authenticatable
         'expectation',
         'has_newsletter',
         'title',
+        'has_member_any',
         'address_institution',
         'name_institution',
         'type_institution',

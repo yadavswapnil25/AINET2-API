@@ -95,9 +95,6 @@ class MembershipController extends Controller
             $typeInstitution = $data['type_institution'] ?? null;
             $otherInstitution = $data['other_institution'] ?? null;
             $contactPerson = $data['contact_person'] ?? null;
-            $emailPerson = $data['emailperson'] ?? null;
-            $mobilePerson = $data['mobileperson'] ?? null;
-            $collaborate = $data['collaborate'] ?? null;
             // Store age_group value in the dob column (backward compatibility)
             $dob = $ageGroup;
 
@@ -131,18 +128,21 @@ class MembershipController extends Controller
                 'membership_plan' => $membershipPlan,
                 'pin' => $pin,
                 'ref' => Str::uuid(), 
-                'has_member_any' => $hasMemberAny,
+                'has_member_any' => (bool) $hasMemberAny, // column is NOT NULL (default 0)
                 'name_association' => $nameAssociation,
                 'expectation' => $expectation,
                 'has_newsletter' => $hasNewsletter,
                 'title' => $title,
+                // Institution details go in the columns the admin reads (added in
+                // 2025_07_10_164749). They used to be sent as inst_type / othertype /
+                // person, which are neither columns nor fillable, so they were dropped.
                 'address_institution' => $addressInstitution,
-                'inst_type' => $typeInstitution,
-                'othertype' => $otherInstitution,
-                'person' => $contactPerson,
-                'emailperson' => $emailPerson,
-                'mobileperson' => $mobilePerson,
-                'collaborate' => $collaborate,
+                'name_institution' => $nameInstitution,
+                'type_institution' => $typeInstitution,
+                'other_institution' => $otherInstitution,
+                'contact_person' => $contactPerson,
+                // emailperson / mobileperson / collaborate are validated but the users
+                // table has no columns for them yet, so they are not stored.
                 'payment_status' => 'pending',
             ]);
             // Send welcome email after successful user creation
