@@ -8,6 +8,7 @@ use App\Http\Controllers\Client\PaymentController;
 use App\Http\Controllers\Client\AdminController;
 use App\Http\Controllers\Client\BlogController;
 use App\Http\Controllers\Client\BulkUpdateController;
+use App\Http\Controllers\Client\ContactController;
 use App\Http\Middleware\EnsureAdmin;
 
 Route::get('/test', function () {
@@ -53,7 +54,8 @@ Route::get('/news', [AdminController::class, 'getWebsiteNews']);
 Route::get('/highlights', [AdminController::class, 'getWebsiteHighlights']);
 Route::get('/blogs', [BlogController::class, 'websiteIndex']);
 Route::get('/blogs/{slug}', [BlogController::class, 'websiteShow']);
-Route::post('/newsletter/subscribe', [AdminController::class, 'subscribeNewsletter']);
+Route::post('/newsletter/subscribe', [AdminController::class, 'subscribeNewsletter'])->middleware('throttle:5,1');
+Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:5,1');
 Route::post('/feedback', [AdminController::class, 'submitFeedback']);
 
 // Admin authentication routes
@@ -181,6 +183,13 @@ Route::prefix('admin')->group(function () {
         Route::get('/highlights/{id}', [AdminController::class, 'getHighlight']);
         Route::put('/highlights/{id}', [AdminController::class, 'updateHighlight']);
         Route::delete('/highlights/{id}', [AdminController::class, 'deleteHighlight']);
+
+        // Contact Us messages
+        Route::get('/contact-messages', [ContactController::class, 'index']);
+        Route::delete('/contact-messages/bulk', [ContactController::class, 'bulkDestroy']);
+        Route::get('/contact-messages/{id}', [ContactController::class, 'show'])->whereNumber('id');
+        Route::put('/contact-messages/{id}', [ContactController::class, 'update'])->whereNumber('id');
+        Route::delete('/contact-messages/{id}', [ContactController::class, 'destroy'])->whereNumber('id');
 
         // Feedback CRUD operations
         Route::get('/feedback', [AdminController::class, 'getFeedbackList']);

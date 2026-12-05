@@ -4041,14 +4041,48 @@ class AdminController extends Controller
     public function subscribeNewsletter(Request $request)
     {
         try {
+            // Bot trap: the website form has a hidden "company" field that people never
+            // see. Bots fill every input; pretend it worked and save nothing.
+            if (filled($request->input('company'))) {
+                return $this->success('Successfully subscribed to newsletter', 201, []);
+            }
+
+            // Same clean-up and rules as the website (src/utils/contactValidation.js).
+            $digits = preg_replace('/\D/', '', (string) $request->input('whatsapp_no'));
+            if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+                $digits = substr($digits, 2);
+            } elseif (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+                $digits = substr($digits, 1);
+            }
+            $request->merge([
+                'name' => preg_replace('/\s+/u', ' ', trim((string) $request->input('name'))),
+                'email' => mb_strtolower(trim((string) $request->input('email'))),
+                'whatsapp_no' => $digits,
+            ]);
+
             $validator = Validator::make($request->all(), [
-                'name' => 'required|string|max:255',
-                'email' => 'required|email|max:255',
-                'whatsapp_no' => 'nullable|string|max:20',
+                // Letters in any language; spaces, dots, apostrophes, hyphens between words.
+                'name' => ['required', 'string', 'min:2', 'max:60', 'regex:/^[\p{L}\p{M}]+(?:[ .\'\-]+[\p{L}\p{M}]+)*\.?$/u'],
+                // dns: the domain must really exist (catches gmail.con and the like).
+                'email' => ['required', 'string', 'max:255', 'email:rfc,dns', 'regex:/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/'],
+                // Indian mobile: 10 digits starting 6-9, not one digit repeated.
+                'whatsapp_no' => ['required', 'regex:/^[6-9]\d{9}$/', 'not_regex:/^(\d)\1{9}$/'],
+            ], [
+                'name.required' => 'Enter your name.',
+                'name.min' => 'Enter your name using letters only, e.g. Priya Sharma.',
+                'name.max' => 'Name must be 60 characters or fewer.',
+                'name.regex' => 'Enter your name using letters only, e.g. Priya Sharma.',
+                'email.required' => 'Enter your email address.',
+                'email.email' => 'Enter a valid email address that can receive mail, e.g. name@gmail.com.',
+                'email.regex' => 'Enter a valid email address, e.g. name@gmail.com.',
+                'email.max' => 'Email address is too long.',
+                'whatsapp_no.required' => 'Enter your WhatsApp number.',
+                'whatsapp_no.regex' => 'Enter a valid 10-digit mobile number, e.g. 9876543210.',
+                'whatsapp_no.not_regex' => 'Enter your real WhatsApp number.',
             ]);
 
             if ($validator->fails()) {
-                return $this->error('Validation failed', 422, $validator->errors());
+                return $this->error($validator->errors()->first(), 422, $validator->errors()->toArray());
             }
 
             // Check if email already exists
