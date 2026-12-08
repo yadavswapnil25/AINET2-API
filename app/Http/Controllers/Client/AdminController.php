@@ -192,12 +192,12 @@ class AdminController extends Controller
             $search = $request->get('search');
             $sortBy = $request->get('sort_by', 'created_at');
             $sortOrder = $request->get('sort_order', 'desc');
-            $conferenceFilter = $request->get('conference_filter', '9th_conference'); // Default to 9th conference
+            $conferenceFilter = $request->get('conference_filter', Drf::CURRENT_CONFERENCE); // Default: the current conference
             $paymentStatusFilter = $request->get('payment_status'); // Payment status filter
 
             $query = Drf::query();
 
-            // Filter by conference attendance (default: 9th_conference, or 'all' for all records)
+            // Filter by conference attendance (default: the current conference, or 'all' for all records)
             if ($conferenceFilter !== 'all') {
                 $query->where('conference_attendance', $conferenceFilter);
             }
@@ -280,7 +280,8 @@ class AdminController extends Controller
     public function getDrf(Request $request, $id)
     {
         try {
-            $drf = Drf::find($id);
+            // With the linked member account (even if deleted), for its Membership ID.
+            $drf = Drf::with(['user' => fn ($q) => $q->withTrashed()->select('id', 'm_id')])->find($id);
 
             if (!$drf) {
                 return $this->error('DRF record not found', 404, [
@@ -534,7 +535,7 @@ class AdminController extends Controller
             $sortOrder = $request->get('sort_order', 'desc');
             $startDate = $request->get('start_date');
             $endDate = $request->get('end_date');
-            $conferenceFilter = $request->get('conference_filter', '9th_conference'); // Default to 9th conference
+            $conferenceFilter = $request->get('conference_filter', Drf::CURRENT_CONFERENCE); // Default: the current conference
             $paymentStatusFilter = $request->get('payment_status'); // Payment status filter
             $selectedIds = $request->get('selected_ids'); // Array of selected IDs to export
 
@@ -548,7 +549,7 @@ class AdminController extends Controller
                 }
             } else {
                 // Apply filters only when no specific IDs are selected
-                // Filter by conference attendance (default: 9th_conference, or 'all' for all records)
+                // Filter by conference attendance (default: the current conference, or 'all' for all records)
                 if ($conferenceFilter !== 'all') {
                     $query->where('conference_attendance', $conferenceFilter);
                 }
@@ -595,11 +596,16 @@ class AdminController extends Controller
                 }
             }
 
-            $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
+            $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder)
+                // Member account (for its Membership ID, even if the account was deleted)
+                // and sponsor, loaded with each batch of rows.
+                ->with(['user' => fn ($q) => $q->withTrashed()->select('id', 'm_id'), 'sponsor:id,name']);
 
+            // Keys ending in _label / _for_export / _name are readable versions from the Drf model.
             return SpreadsheetExport::download($query, [
                 'id' => 'ID',
                 'member' => 'AINET member',
+                'membership_id_for_export' => 'Membership ID',
                 'pre_title' => 'Title',
                 'name' => 'Name',
                 'gender' => 'Gender',
@@ -613,11 +619,17 @@ class AdminController extends Controller
                 'phone_no' => 'Phone',
                 'email' => 'Email',
                 'areas' => 'Area of work',
+                'areas_of_interest' => 'Areas of interest',
                 'experience' => 'Teaching experience',
                 'conference' => 'Presenting',
+                'presentation_types' => 'Presentation type',
                 'you_are_register_as' => 'Registered as',
+                'conference_label' => 'Conference',
+                'sponsor_name' => 'Sponsor',
+                'payment_status_label' => 'Payment status',
+                'status_label' => 'Status',
                 'created_at' => 'Submitted on',
-            ], 'drf_export_' . now()->format('Ymd_His') . '.xlsx', 'DRF registrations', ['created_at'], ['address' => 40]);
+            ], 'drf_export_' . now()->format('Ymd_His') . '.xlsx', 'DRF registrations', ['created_at'], ['address' => 40, 'areas_of_interest' => 45]);
 
         } catch (\Throwable $e) {
             return $this->error('Failed to export DRF records', 500, [

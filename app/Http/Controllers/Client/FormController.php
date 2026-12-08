@@ -109,8 +109,10 @@ class FormController extends Controller
     public function storeDrfs(StoreDrfRequest $request){
         try {
             return DB::transaction(function () use ($request) {
+                // Only a registration for the current conference is updated; one from an
+                // earlier conference is left alone (and its "paid" status not carried over).
                 $drf = Drf::where('email', $request->email)
-                ->where('conference_attendance', '9th_conference')
+                ->where('conference_attendance', Drf::CURRENT_CONFERENCE)
                     ->orderByDesc('created_at')
                     ->first();
 
@@ -163,6 +165,11 @@ class FormController extends Controller
 
             $drf->experience = $request->experience;
 
+            // Keep the Membership ID as typed, even when it matches no member account.
+            $drf->membership_id = ($request->member === 'Yes' && trim((string) $request->membership_id) !== '')
+                ? mb_substr(trim($request->membership_id), 0, 50)
+                : null;
+
             // Link to user if member and membership_id is provided
             if ($request->member === 'Yes' && !empty($request->membership_id)) {
                 $membershipId = trim($request->membership_id);
@@ -186,7 +193,7 @@ class FormController extends Controller
                 $drf->types = null;
             }
 
-            $drf->conference_attendance = '9th_conference';
+            $drf->conference_attendance = Drf::CURRENT_CONFERENCE;
 
             // Handle sponsor_id - preserve if already set, or set from request if provided
             if ($request->has('sponsor_id') && !empty($request->sponsor_id)) {
@@ -260,7 +267,7 @@ class FormController extends Controller
         ]);
 
         $drf = Drf::where('email', $request->email)
-        ->where('conference_attendance', '9th_conference')
+        ->where('conference_attendance', Drf::CURRENT_CONFERENCE)
             ->orderByDesc('created_at')
             ->first();
 

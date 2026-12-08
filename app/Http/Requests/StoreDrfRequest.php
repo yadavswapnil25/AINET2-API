@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Drf;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use App\Traits\FailedValidationResponseTrait;
 
 class StoreDrfRequest extends FormRequest
@@ -37,7 +39,7 @@ class StoreDrfRequest extends FormRequest
             'experience' => 'required|string',
             'conference' => 'required|string',
             'types' => 'nullable|array',
-            'types.*' => 'string',
+            'types.*' => ['string', Rule::in(array_merge(Drf::PRESENTATION_TYPES, Drf::LEGACY_PRESENTATION_TYPES))],
             'you_are_register_as' =>'required|string',
             'pre_title'=>'required|string'
         ];

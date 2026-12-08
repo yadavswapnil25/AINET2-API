@@ -78,9 +78,11 @@ class SpreadsheetExport
             $sheet->setCellValue([$index + 1, 1], $heading);
         }
 
-        // cursor() keeps the query's own order (offset chunks can skip rows when sort values tie).
+        // Read in batches of 500 so relations from ->with() are loaded per batch.
+        // Callers must sort on a unique column last (e.g. ->orderBy('id')): batches
+        // are taken by offset, and ties in the sort could otherwise skip or repeat rows.
         $row = 1;
-        foreach ($query->cursor() as $record) {
+        foreach ($query->lazy(500) as $record) {
             $row++;
             foreach ($keys as $index => $key) {
                 $value = $record->{$key};

@@ -102,9 +102,9 @@ class BulkImportDrfEmails extends Command
                 continue;
             }
 
-            // Check if DRF already exists for this email and 9th_conference
+            // Check if DRF already exists for this email for the current conference
             $drf = Drf::where('email', $email)
-                ->where('conference_attendance', '9th_conference')
+                ->where('conference_attendance', Drf::CURRENT_CONFERENCE)
                 ->orderByDesc('created_at')
                 ->first();
 
@@ -124,7 +124,7 @@ class BulkImportDrfEmails extends Command
                 Drf::create([
                     'email' => $email,
                     'sponsor_id' => $sponsorId,
-                    'conference_attendance' => '9th_conference',
+                    'conference_attendance' => Drf::CURRENT_CONFERENCE,
                     'member' => 'No',
                     'payment_status' => 'unpaid',
                 ]);
